@@ -35,6 +35,34 @@ export async function GET(request: Request) {
     }
 }
 
+async function deductSoldItems(db: { execute: (query: { sql: string; args: (string | number)[] }) => Promise<{ rowsAffected: number }> }, itemsJson: string) {
+    let items: unknown;
+    try {
+        items = JSON.parse(itemsJson);
+    } catch {
+        throw new Error('Daftar item transaksi tidak valid.');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+        throw new Error('Daftar item transaksi kosong atau tidak valid.');
+    }
+
+    for (const rawItem of items) {
+        const item = rawItem as { kode_barang?: unknown; nama_barang?: unknown; qty?: unknown };
+        const code = String(item.kode_barang || '');
+        const qty = Number(item.qty);
+        if (!code || !Number.isSafeInteger(qty) || qty <= 0) {
+            throw new Error('Kode atau jumlah produk pada transaksi tidak valid.');
+        }
+        const result = await db.execute({
+            sql: 'UPDATE products SET stok = stok - ?, updated_at = datetime(\'now\',\'localtime\') WHERE kode_barang = ? AND aktif = 1 AND stok >= ?',
+            args: [qty, code, qty],
+        });
+        if (result.rowsAffected !== 1) {
+            throw new Error(`Stok produk ${String(item.nama_barang || code)} tidak mencukupi atau produk tidak ditemukan.`);
+        }
+    }
+}
+
 export async function POST(request: Request) {
     try {
         const body = await request.json();
@@ -114,6 +142,7 @@ export async function POST(request: Request) {
                 }
                 transaction.rincian_bayar = JSON.stringify({ qris: qrisPortion, tunai: cashPortion, bca: reference });
                 inserted = await addTransactionIdempotent(transaction, dbTransaction);
+                if (inserted) await deductSoldItems(dbTransaction, transaction.items);
                 await dbTransaction.execute({ sql: 'UPDATE bca_qris_claims SET transaction_id = ? WHERE checkout_id = ?', args: [String(id), reference.checkoutId] });
                 await dbTransaction.commit();
             } catch (error) {
@@ -123,7 +152,17 @@ export async function POST(request: Request) {
                 dbTransaction.close();
             }
         } else {
-            inserted = await addTransactionIdempotent(transaction);
+            const dbTransaction = await getDb().transaction('write');
+            try {
+                inserted = await addTransactionIdempotent(transaction, dbTransaction);
+                if (inserted) await deductSoldItems(dbTransaction, transaction.items);
+                await dbTransaction.commit();
+            } catch (error) {
+                await dbTransaction.rollback();
+                throw error;
+            } finally {
+                dbTransaction.close();
+            }
         }
 
         return NextResponse.json({
