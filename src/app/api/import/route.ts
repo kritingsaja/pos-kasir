@@ -2,6 +2,23 @@ import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import * as XLSX from 'xlsx';
 
+function normalizeHeader(value: unknown) {
+    return String(value ?? '').toLowerCase().replace(/[\s_]+/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const cleaned = String(value ?? '').trim().replace(/[Rp\s]/gi, '').replace(/\.(?=\\d{3}(?:\\D|$))/g, '').replace(',', '.');
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeDiscountType(value: unknown): number {
+    const text = String(value ?? '').trim().toLowerCase();
+    if (text === '2' || text === '%' || text.includes('persen') || text.includes('percent')) return 2;
+    return 1;
+}
+
 function normalizeCategory(str: string) {
     if (!str) return '';
     const s = str.trim().toLowerCase();
@@ -30,53 +47,64 @@ export async function POST(request: Request) {
             const workbook = XLSX.read(buffer, { type: 'array' });
 
             // Read sheet "Produk" or first sheet
-            const sheetName = workbook.SheetNames.includes('Produk')
-                ? 'Produk'
-                : workbook.SheetNames[0];
+            const sheetName = workbook.SheetNames.find(name => normalizeHeader(name) === 'produk')
+                || workbook.SheetNames[0];
 
             const sheet = workbook.Sheets[sheetName];
             const rows: any[] = XLSX.utils.sheet_to_json(sheet);
 
-            products = rows.map((row: any) => {
-                const normalizedRow: any = {};
-                for (const key in row) {
-                    if (row.hasOwnProperty(key)) {
-                        const normKey = key.toLowerCase().replace(/[\s_]+/g, '');
-                        normalizedRow[normKey] = row[key];
-                    }
-                }
+            products = rows.map((row: any, index: number) => {
+                const normalizedRow: Record<string, unknown> = {};
+                for (const key of Object.keys(row)) normalizedRow[normalizeHeader(key)] = row[key];
 
-                return {
-                    kode_barang: String(normalizedRow['kodebarang'] || '').trim(),
-                    nama_barang: String(normalizedRow['namabarang'] || '').trim(),
-                    harga_jual: Number(normalizedRow['hargajual'] || 0),
-                    diskon: Number(normalizedRow['diskon'] || 0),
-                    tipe_diskon: Number(normalizedRow['tipediskon'] || 1),
-                    kategori: normalizeCategory(String(normalizedRow['kategori'] || '')),
-                    stok: unlimitedStock ? 999999 : Number(normalizedRow['stok'] || 0),
-                };
-            }).filter(p => p.kode_barang && p.nama_barang);
-            // Read "Kategori" sheet if it exists
-            if (workbook.SheetNames.includes('Kategori')) {
-                const catSheet = workbook.Sheets['Kategori'];
-                const catRows: any[] = XLSX.utils.sheet_to_json(catSheet);
-                categories = catRows.map((row: any) => ({
-                    nama: normalizeCategory(String(row['Nama'] || row['nama'] || ''))
-                })).filter(c => c.nama);
-            // Collect unique categories from products to auto-populate categories table
+                const kode_barang = String(normalizedRow['kodebarang'] ?? '').trim();
+                const nama_barang = String(normalizedRow['namabarang'] ?? '').trim();
+                const harga_jual = toNumber(normalizedRow['hargajual'], NaN);
+                const harga_beli = toNumber(normalizedRow['hargabeli'] ?? normalizedRow['modal'], 0);
+                const diskon = toNumber(normalizedRow['diskon'], 0);
+                const tipe_diskon = normalizeDiscountType(normalizedRow['tipediskon']);
+                const kategori = normalizeCategory(String(normalizedRow['kategori'] ?? ''));
+                const stok = unlimitedStock ? 999999 : toNumber(normalizedRow['stok'], 0);
+
+                if (!kode_barang && !nama_barang) return null;
+                if (!kode_barang || !nama_barang || !Number.isFinite(harga_jual) || harga_jual < 0 ||
+                    harga_beli < 0 || diskon < 0 || stok < 0) {
+                    throw new Error(`Data produk baris ${index + 2} tidak valid. Periksa kode, nama, harga jual, harga beli, diskon, dan stok.`);
+                }
+                return { kode_barang, nama_barang, harga_jual, harga_beli, diskon, tipe_diskon, kategori, stok };
+            }).filter((p): p is NonNullable<typeof p> => p !== null);
+
+            if (products.length === 0) {
+                return NextResponse.json({ success: false, error: 'Tidak ada baris produk valid pada sheet Produk' }, { status: 400 });
+            }
+
+            // Sheet kategori bersifat opsional; kategori pada baris produk juga otomatis didaftarkan.
+            const categorySheetName = workbook.SheetNames.find(name => normalizeHeader(name) === 'kategori');
+            if (categorySheetName) {
+                const catRows: any[] = XLSX.utils.sheet_to_json(workbook.Sheets[categorySheetName]);
+                categories = catRows.map((row: any) => {
+                    const nameKey = Object.keys(row).find(key => normalizeHeader(key) === 'nama');
+                    return { nama: normalizeCategory(String(nameKey ? row[nameKey] : '')) };
+                }).filter(c => c.nama);
+            }
             const uniqueCats = new Set<string>();
             products.forEach(p => { if (p.kategori) uniqueCats.add(p.kategori); });
-                uniqueCats.forEach(name => {
-                    if (!categories.find(c => c.nama === name)) {
-                        categories.push({ nama: name });
-                    }
-                });
-            }
+            uniqueCats.forEach(name => {
+                if (!categories.find(c => c.nama.toLowerCase() === name.toLowerCase())) categories.push({ nama: name });
+            });
         } else {
             // JSON body (backward compat)
             const body = await request.json();
             products = body.products || [];
             categories = body.categories || [];
+            products = products.map((p: any) => ({
+                ...p,
+                harga_beli: toNumber(p.harga_beli ?? p.modal, 0),
+                harga_jual: toNumber(p.harga_jual, NaN),
+                stok: toNumber(p.stok, 0),
+                diskon: toNumber(p.diskon, 0),
+                tipe_diskon: normalizeDiscountType(p.tipe_diskon),
+            }));
         }
 
         const db = getDb();
@@ -96,16 +124,27 @@ export async function POST(request: Request) {
         if (products && Array.isArray(products)) {
             for (const prod of products) {
                 ops.push({
-                    sql: `INSERT OR REPLACE INTO products (kode_barang, nama_barang, harga_jual, diskon, tipe_diskon, kategori, stok)
-                          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    sql: `INSERT INTO products (kode_barang, nama_barang, harga_jual, harga_beli, diskon, tipe_diskon, kategori, stok)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                          ON CONFLICT(kode_barang) DO UPDATE SET
+                            nama_barang = excluded.nama_barang,
+                            harga_jual = excluded.harga_jual,
+                            harga_beli = excluded.harga_beli,
+                            diskon = excluded.diskon,
+                            tipe_diskon = excluded.tipe_diskon,
+                            kategori = excluded.kategori,
+                            stok = excluded.stok,
+                            aktif = 1,
+                            updated_at = datetime('now','localtime')`,
                     args: [
                         prod.kode_barang,
                         prod.nama_barang,
-                        prod.harga_jual || 0,
-                        prod.diskon || 0,
-                        prod.tipe_diskon || 1,
-                        prod.kategori || '',
-                        prod.stok || 0
+                        prod.harga_jual,
+                        prod.harga_beli ?? 0,
+                        prod.diskon ?? 0,
+                        prod.tipe_diskon ?? 1,
+                        prod.kategori ?? '',
+                        prod.stok ?? 0
                     ]
                 });
             }
