@@ -3,12 +3,12 @@ import { getDb } from '@/lib/db';
 import * as XLSX from 'xlsx';
 
 function normalizeHeader(value: unknown) {
-    return String(value ?? '').toLowerCase().replace(/[\\s_]+/g, '').replace(/[^a-z0-9]/g, '');
+    return String(value ?? '').toLowerCase().replace(/[\s_]+/g, '').replace(/[^a-z0-9]/g, '');
 }
 
 function toNumber(value: unknown, fallback = 0): number {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
-    const cleaned = String(value ?? '').trim().replace(/[Rp\\s]/gi, '').replace(/\\.(?=\\d{3}(?:\\D|$))/g, '').replace(',', '.');
+    const cleaned = String(value ?? '').trim().replace(/[Rp\s]/gi, '').replace(/\.(?=\\d{3}(?:\\D|$))/g, '').replace(',', '.');
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) ? parsed : fallback;
 }
