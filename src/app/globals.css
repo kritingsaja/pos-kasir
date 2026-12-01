@@ -4774,3 +4774,44 @@ dialog[open].lp-modal-dialog {
   .admin-panel-shell .page-header { padding-left: 46px; }
   .admin-panel-shell .card { padding: 16px; }
 }
+
+/* ── Usability baseline: keyboard, touch and reduced-motion support ── */
+:where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 3px solid rgba(124, 92, 62, 0.42);
+  outline-offset: 2px;
+}
+
+:where(button, [role="button"]):disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+:where(input, select, textarea) {
+  min-width: 0;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+}
+
+.table-container,
+.table-responsive,
+.admin-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
