@@ -20,7 +20,7 @@ export default function PengaturanPage() {
     });
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
-    const [unlimitedStock, setUnlimitedStock] = useState(true);
+    const [unlimitedStock, setUnlimitedStock] = useState(false);
 
     async function fetchSettings() {
         try {
@@ -349,6 +349,7 @@ export default function PengaturanPage() {
                                             <th>Kode Barang</th>
                                             <th>Nama Barang</th>
                                             <th>Harga Jual</th>
+                                            <th>Harga Beli</th>
                                             <th>Diskon</th>
                                             <th>Tipe Diskon</th>
                                             <th>Kategori</th>
@@ -360,6 +361,7 @@ export default function PengaturanPage() {
                                             <td><code>P001</code></td>
                                             <td><code>Nasi Goreng</code></td>
                                             <td><code>15000</code></td>
+                                            <td><code>10000</code></td>
                                             <td><code>0</code></td>
                                             <td><code>1</code> (Rp) / <code>2</code> (%)</td>
                                             <td><code>Makanan</code></td>
@@ -398,7 +400,7 @@ export default function PengaturanPage() {
                             <div>
                                 <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-900)' }}>♾️ Stok Tidak Terbatas</div>
                                 <div style={{ fontSize: '11px', color: 'var(--text-500)', marginTop: '2px' }}>
-                                    Abaikan kolom Stok dari Excel — semua produk akan memiliki stok 999.999 (unlimited)
+                                    Jika diaktifkan, stok Excel diabaikan dan semua produk diberi stok 999.999. Biarkan mati untuk menggunakan stok aktual.
                                 </div>
                             </div>
                         </div>
@@ -438,7 +440,7 @@ export default function PengaturanPage() {
                             />
                         </label>
                         <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '8px', textAlign: 'center' }}>
-                            Produk dengan kode yang sama akan diperbarui (upsert).
+                            Kolom wajib: Kode Barang, Nama Barang, Harga Jual. Harga Beli dan Stok ikut diimpor. Tipe Diskon: 1 = Rupiah, 2 = Persen. Kode yang sama akan diperbarui tanpa mengganti ID produk.
                         </p>
                     </div>
                 </div>
