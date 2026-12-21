@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Transaction, formatRupiah, formatDate, CartItem } from '@/lib/utils';
 import { formatPaymentBreakdown, getPaymentMethodLabel } from '@/lib/cash-payment';
-import { BarChart3, CalendarDays, FileDown, Package, Receipt, Tags, Wallet } from 'lucide-react';
+import { Banknote, BarChart3, CalendarDays, FileDown, Package, QrCode, Receipt, Tags, Wallet } from 'lucide-react';
 import './laporan.css';
 
 /* ── Month names in Indonesian ── */
@@ -90,8 +90,64 @@ export default function LaporanPage() {
         return Object.values(map).sort((a, b) => b.date.localeCompare(a.date));
     }, [transactions, reportPeriod]);
 
-    const totalPenjualan = useMemo(() => transactions.reduce((s, t) => s + (t.total || 0), 0), [transactions]);
+    const totalPenjualan = useMemo(() => transactions.reduce((s, t) => s + (Number(t.total) || 0), 0), [transactions]);
     const avgTransaction = transactions.length > 0 ? Math.round(totalPenjualan / transactions.length) : 0;
+
+    // Payment totals follow the same breakdown rules as the dashboard/closing summary.
+    const paymentSummary = useMemo(() => {
+        const summary = { cash: 0, qris: 0, other: 0, cashCount: 0, qrisCount: 0 };
+        transactions.forEach(t => {
+            let breakdown: Record<string, unknown> | null = null;
+            if (t.rincian_bayar) {
+                try {
+                    const parsed: unknown = JSON.parse(t.rincian_bayar);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) breakdown = parsed as Record<string, unknown>;
+                } catch { /* Legacy transaction: fall back to saved payment method. */ }
+            }
+            if (breakdown) {
+                const cash = Number(breakdown.tunai || 0);
+                const qris = Number(breakdown.qris || 0);
+                const other = Number(breakdown.lainnya || 0);
+                if ([cash, qris, other].every(v => Number.isFinite(v) && v >= 0) && cash + qris + other === Number(t.total)) {
+                    summary.cash += cash;
+                    summary.qris += qris;
+                    summary.other += other;
+                    if (cash > 0) summary.cashCount++;
+                    if (qris > 0) summary.qrisCount++;
+                    return;
+                }
+            }
+            const method = (t.metode_bayar || 'tunai').trim().toLowerCase();
+            if (method === 'tunai' || method === 'cash') {
+                summary.cash += Number(t.total) || 0;
+                summary.cashCount++;
+            } else if (method === 'qris') {
+                summary.qris += Number(t.total) || 0;
+                summary.qrisCount++;
+            } else {
+                summary.other += Number(t.total) || 0;
+            }
+        });
+        return summary;
+    }, [transactions]);
+
+    const profitSummary = useMemo(() => {
+        let profit = 0;
+        let knownCostQty = 0;
+        let totalQty = 0;
+        transactions.forEach(t => {
+            parseItems(t.items).forEach((item: CartItem) => {
+                const qty = Number(item.qty);
+                totalQty += Number.isFinite(qty) && qty > 0 ? qty : 0;
+                const cost = Number(item.harga_beli);
+                if (item.harga_beli !== undefined && item.harga_beli !== null && Number.isFinite(cost) && cost >= 0 && Number.isFinite(qty) && qty > 0) {
+                    profit += Number(item.subtotal) - cost * qty;
+                    knownCostQty += qty;
+                }
+            });
+        });
+        return { profit: Math.round(profit), coverage: totalQty ? Math.round((knownCostQty / totalQty) * 100) : 100 };
+    }, [transactions]);
 
     const getCategory = (item: CartItem) => {
         if (item.kategori) return item.kategori;
@@ -99,24 +155,38 @@ export default function LaporanPage() {
     };
 
     const productSummary = useMemo(() => {
-        const m: Record<string, { nama: string; qty: number; total: number; category: string }> = {};
+        const m: Record<string, { nama: string; qty: number; total: number; cost: number; profit: number; knownCostQty: number; category: string }> = {};
         transactions.forEach(t => {
             try { (JSON.parse(t.items) as CartItem[]).forEach(item => {
                 const k = item.kode_barang || item.nama_barang;
-                if (!m[k]) m[k] = { nama: item.nama_barang, qty: 0, total: 0, category: getCategory(item) };
-                m[k].qty += item.qty; m[k].total += item.subtotal;
+                if (!m[k]) m[k] = { nama: item.nama_barang, qty: 0, total: 0, cost: 0, profit: 0, knownCostQty: 0, category: getCategory(item) };
+                m[k].qty += Number(item.qty) || 0;
+                m[k].total += Number(item.subtotal) || 0;
+                const cost = Number(item.harga_beli);
+                if (item.harga_beli !== undefined && item.harga_beli !== null && Number.isFinite(cost) && cost >= 0) {
+                    m[k].cost += cost * item.qty;
+                    m[k].profit += Number(item.subtotal) - cost * item.qty;
+                    m[k].knownCostQty += Number(item.qty) || 0;
+                }
             }); } catch {}
         });
         return Object.values(m).sort((a, b) => b.total - a.total);
     }, [transactions, products]);
 
     const categorySummary = useMemo(() => {
-        const m: Record<string, { nama: string; total: number; qty: number }> = {};
+        const m: Record<string, { nama: string; total: number; qty: number; cost: number; profit: number; knownCostQty: number }> = {};
         transactions.forEach(t => {
             try { (JSON.parse(t.items) as CartItem[]).forEach(item => {
                 const c = getCategory(item);
-                if (!m[c]) m[c] = { nama: c, total: 0, qty: 0 };
-                m[c].qty += item.qty; m[c].total += item.subtotal;
+                if (!m[c]) m[c] = { nama: c, total: 0, qty: 0, cost: 0, profit: 0, knownCostQty: 0 };
+                m[c].qty += Number(item.qty) || 0;
+                m[c].total += Number(item.subtotal) || 0;
+                const cost = Number(item.harga_beli);
+                if (item.harga_beli !== undefined && item.harga_beli !== null && Number.isFinite(cost) && cost >= 0) {
+                    m[c].cost += cost * item.qty;
+                    m[c].profit += Number(item.subtotal) - cost * item.qty;
+                    m[c].knownCostQty += Number(item.qty) || 0;
+                }
             }); } catch {}
         });
         return Object.values(m).sort((a, b) => b.total - a.total);
@@ -214,6 +284,12 @@ export default function LaporanPage() {
                                                 <span className="lp-trx-qty">{item.qty}×</span> {item.nama_barang}
                                             </span>
                                             <span className="lp-trx-item-sub">{formatRupiah(item.subtotal)}</span>
+                                            {item.harga_beli !== undefined && item.harga_beli !== null && Number.isFinite(Number(item.harga_beli)) && Number(item.harga_beli) >= 0 ? (
+                                                <div className="lp-trx-item-cost">
+                                                    Harga dasar {formatRupiah(Number(item.harga_beli) * Number(item.qty))}
+                                                    <strong>Hasil {formatRupiah(Number(item.subtotal) - Number(item.harga_beli) * Number(item.qty))}</strong>
+                                                </div>
+                                            ) : <div className="lp-trx-item-cost missing">Harga dasar belum tercatat</div>}
                                         </div>
                                     ))}
                                     {!inModal && userRole.toLowerCase() === 'admin' && (
@@ -307,6 +383,31 @@ export default function LaporanPage() {
                     <div className="lp-stat-body">
                         <div className="lp-stat-value">{formatRupiah(totalPenjualan)}</div>
                         <div className="lp-stat-label">Total Penjualan</div>
+                        <div className="lp-stat-note">Seluruh transaksi pada periode ini</div>
+                    </div>
+                </div>
+                <div className="lp-stat-card blue">
+                    <div className="lp-stat-icon"><Banknote size={20} /></div>
+                    <div className="lp-stat-body">
+                        <div className="lp-stat-value">{formatRupiah(paymentSummary.cash)}</div>
+                        <div className="lp-stat-label">Cash</div>
+                        <div className="lp-stat-note">{paymentSummary.cashCount} transaksi</div>
+                    </div>
+                </div>
+                <div className="lp-stat-card pink">
+                    <div className="lp-stat-icon"><QrCode size={20} /></div>
+                    <div className="lp-stat-body">
+                        <div className="lp-stat-value">{formatRupiah(paymentSummary.qris)}</div>
+                        <div className="lp-stat-label">QRIS</div>
+                        <div className="lp-stat-note">{paymentSummary.qrisCount} transaksi</div>
+                    </div>
+                </div>
+                <div className="lp-stat-card amber">
+                    <div className="lp-stat-icon"><Wallet size={20} /></div>
+                    <div className="lp-stat-body">
+                        <div className="lp-stat-value">{formatRupiah(profitSummary.profit)}</div>
+                        <div className="lp-stat-label">Hasil Bersih</div>
+                        <div className="lp-stat-note">Selisih penjualan dan harga dasar · {profitSummary.coverage}% data biaya</div>
                     </div>
                 </div>
                 <div className="lp-stat-card blue">
@@ -314,16 +415,11 @@ export default function LaporanPage() {
                     <div className="lp-stat-body">
                         <div className="lp-stat-value">{transactions.length}</div>
                         <div className="lp-stat-label">Transaksi</div>
-                    </div>
-                </div>
-                <div className="lp-stat-card amber">
-                    <div className="lp-stat-icon"><BarChart3 size={20} /></div>
-                    <div className="lp-stat-body">
-                        <div className="lp-stat-value">{formatRupiah(avgTransaction)}</div>
-                        <div className="lp-stat-label">Rata-rata/Trx</div>
+                        <div className="lp-stat-note">Rata-rata {formatRupiah(avgTransaction)}</div>
                     </div>
                 </div>
             </div>
+            {paymentSummary.other > 0 && <p className="lp-payment-note">Metode pembayaran lainnya: {formatRupiah(paymentSummary.other)}</p>}
 
             {/* ── VIEW TABS ── */}
             <div className="lp-view-tabs">
@@ -434,6 +530,10 @@ export default function LaporanPage() {
                                                 <span className="lp-category-badge">{p.category}</span>
                                                 <span>{p.qty} terjual</span>
                                             </div>
+                                            <div className="lp-rank-finance">
+                                                <span>Harga dasar: {p.knownCostQty === p.qty ? formatRupiah(p.cost) : 'Data belum lengkap'}</span>
+                                                <strong>Hasil: {p.knownCostQty === p.qty ? formatRupiah(p.profit) : 'Tidak lengkap'}</strong>
+                                            </div>
                                             <div className="lp-rank-bar-wrap">
                                                 <div className="lp-rank-bar" style={{ width: `${(p.total / productMax) * 100}%` }} />
                                             </div>
@@ -461,11 +561,12 @@ export default function LaporanPage() {
                                             <div className="lp-cat-top">
                                                 <div>
                                                     <div className="lp-cat-name">{c.nama}</div>
-                                                    <div className="lp-cat-sub">{c.qty} item terjual</div>
+                                                    <div className="lp-cat-sub">{c.qty} item terjual · Harga dasar {c.knownCostQty === c.qty ? formatRupiah(c.cost) : 'belum lengkap'}</div>
                                                 </div>
                                                 <div>
                                                     <div className="lp-cat-total">{formatRupiah(c.total)}</div>
-                                                    <div className="lp-cat-pct">{pct}%</div>
+                                                    <div className="lp-cat-pct">{pct}% penjualan</div>
+                                                    <div className="lp-cat-profit">Hasil: {c.knownCostQty === c.qty ? formatRupiah(c.profit) : 'Data biaya belum lengkap'}</div>
                                                 </div>
                                             </div>
                                             <div className="lp-cat-bar-track">
