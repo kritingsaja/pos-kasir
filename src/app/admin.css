@@ -13,7 +13,7 @@
 .admin-icon { width: 42px; height: 42px; flex: 0 0 42px; display: inline-flex; align-items: center; justify-content: center; background: white; border: 1px solid var(--border); border-radius: 6px; color: var(--text-700); cursor: pointer; }
 .admin-icon:hover { background: var(--brand-dim); }
 .admin-workspace button:disabled { opacity: .5; cursor: not-allowed; }
-.admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+.admin-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
 .admin-metric { border: 1px solid var(--border-soft); border-radius: 8px; background: white; padding: 18px; min-width: 0; }
 .admin-metric > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-500); }
 .admin-metric strong { font-size: 23px; font-weight: 650; display: block; margin: 14px 0 8px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

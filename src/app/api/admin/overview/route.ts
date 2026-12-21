@@ -20,6 +20,9 @@ export async function GET(request: NextRequest) {
         const summary = summarizeClosing(transactions, date);
         const hourly = Array.from({ length: 24 }, (_, hour) => ({ label: `${String(hour).padStart(2, '0')}:00`, total: 0 }));
         const products = new Map<string, { nama: string; qty: number; total: number }>();
+        let profit = 0;
+        let knownCostItems = 0;
+        let allSoldItems = 0;
         for (const transaction of transactions) {
             const hour = Number(transaction.waktu.split(/[:.]/)[0]);
             if (Number.isInteger(hour) && hour >= 0 && hour < 24) hourly[hour].total += Number(transaction.total);
@@ -29,6 +32,13 @@ export async function GET(request: NextRequest) {
                 product.qty += Number(item.qty);
                 product.total += Number(item.subtotal);
                 products.set(item.kode_barang, product);
+                const qty = Number(item.qty);
+                allSoldItems += qty;
+                const cost = Number(item.harga_beli);
+                if (item.harga_beli !== undefined && item.harga_beli !== null && Number.isFinite(cost) && cost >= 0 && Number.isFinite(qty) && qty > 0) {
+                    profit += Number(item.subtotal) - (cost * qty);
+                    knownCostItems += qty;
+                }
             }
         }
         const days = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate();
@@ -36,6 +46,8 @@ export async function GET(request: NextRequest) {
         const monthly = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'].map((label, i) => ({ label, total: Number(results[4].rows.find(row => row.month === `${date.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`)?.total || 0) }));
         return json({ success: true, data: {
             date, ...summary, average: summary.count ? summary.total / summary.count : 0,
+            profit: Math.round(profit),
+            profitCoverage: allSoldItems ? Math.round((knownCostItems / allSoldItems) * 100) : 100,
             activeMenus: Number(results[1].rows[0].count), drafts: Number(results[2].rows[0].count),
             topProducts: [...products.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
             recent: transactions.slice(0, 6).map(({ id, waktu, total, metode_bayar, nama_pelanggan }) => ({ id, waktu, total, metode_bayar, nama_pelanggan })),

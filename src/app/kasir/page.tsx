@@ -376,6 +376,7 @@ export default function KasirPage() {
                     kode_barang: product.kode_barang,
                     nama_barang: product.nama_barang,
                     harga_jual: product.harga_jual,
+                    harga_beli: product.harga_beli,
                     qty: 1,
                     diskon: product.diskon,
                     tipe_diskon: product.tipe_diskon,
