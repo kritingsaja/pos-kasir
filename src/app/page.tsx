@@ -9,7 +9,7 @@ import { getPaymentMethodLabel } from '@/lib/cash-payment';
 import './admin.css';
 
 interface Overview {
-  date: string; total: number; count: number; cash: number; qris: number; other: number;
+  date: string; total: number; count: number; cash: number; qris: number; other: number; profit: number; profitCoverage: number;
   cashCount: number; qrisCount: number; average: number; activeMenus: number; drafts: number;
   topProducts: { nama: string; qty: number; total: number }[];
   recent: { id: string; waktu: string; total: number; metode_bayar: string; nama_pelanggan: string }[];
@@ -62,6 +62,7 @@ export default function DashboardPage() {
           { label: 'Total penjualan', value: formatRupiah(data?.total || 0), note: 'Transaksi lunas', icon: Wallet, color: 'green' },
           { label: 'Cash', value: formatRupiah(data?.cash || 0), note: `${data?.cashCount || 0} transaksi`, icon: Banknote, color: 'blue' },
           { label: 'QRIS', value: formatRupiah(data?.qris || 0), note: `${data?.qrisCount || 0} transaksi`, icon: QrCode, color: 'pink' },
+          { label: 'Hasil bersih', value: formatRupiah(data?.profit || 0), note: `Selisih penjualan dan harga dasar · ${data?.profitCoverage || 0}% data biaya`, icon: Wallet, color: 'green' },
           { label: 'Transaksi', value: String(data?.count || 0), note: `Rata-rata ${formatRupiah(data?.average || 0)}`, icon: ReceiptText, color: 'green' },
         ].map(item => <article className="admin-metric" key={item.label}><div><span>{item.label}</span><item.icon size={19} className={`admin-${item.color}`} /></div><strong>{ready ? item.value : loading ? '...' : '-'}</strong><small>{ready ? item.note : ' '}</small></article>)}
       </section>
