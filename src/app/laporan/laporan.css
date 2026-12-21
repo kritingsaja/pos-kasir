@@ -97,7 +97,7 @@
   box-shadow: none;
 }
 .lp-export-btn:hover:not(:disabled) { background: var(--brand-light); }
-.lp-stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.lp-stats-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .lp-stat-card {
   min-height: 100px;
   gap: 14px;
@@ -107,7 +107,8 @@
 }
 .lp-stat-card.green::before,
 .lp-stat-card.blue::before,
-.lp-stat-card.amber::before { background: var(--brand); }
+.lp-stat-card.amber::before,
+.lp-stat-card.pink::before { background: var(--brand); }
 .lp-stat-icon {
   display: grid;
   place-items: center;
@@ -124,6 +125,13 @@
   word-break: normal;
 }
 .lp-stat-label { margin-top: 5px; font-size: 12px; }
+.lp-stat-note { margin-top: 4px; color: var(--text-500); font-size: 10px; line-height: 1.4; }
+.lp-payment-note { margin: 9px 2px 0; color: var(--text-500); font-size: 12px; }
+.lp-trx-item-cost { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0 7px 28px; color: var(--text-500); font-size: 11px; }
+.lp-trx-item-cost strong, .lp-rank-finance strong { color: var(--brand); font-weight: 700; }
+.lp-trx-item-cost.missing { color: var(--text-500); font-style: italic; }
+.lp-rank-finance { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 6px; color: var(--text-500); font-size: 11px; }
+.lp-cat-profit { margin-top: 4px; color: var(--brand); font-size: 11px; font-weight: 700; }
 .lp-view-tabs {
   gap: 4px;
   margin: 0;
@@ -182,6 +190,9 @@
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+@media (max-width: 1100px) {
+  .lp-stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) {
   .lp-page { padding-inline: 0; }
   .lp-filter-group { min-width: 150px; }
@@ -197,9 +208,10 @@
   .lp-filter-group { min-width: 0; }
   .lp-filter-input { padding-inline: 8px; font-size: 13px; }
   .lp-export-btn { grid-column: 1 / -1; width: 100%; }
-  .lp-stats-row { grid-template-columns: 1fr; gap: 9px; }
+  .lp-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .lp-stat-card { min-height: 78px; padding: 13px 15px; }
   .lp-stat-value { font-size: 19px; }
+  .lp-stat-note { font-size: 10px; }
   .lp-view-tabs { width: 100%; }
   .lp-view-tab { min-width: 0; padding-inline: 7px; font-size: 12px; }
   .lp-content { min-height: 250px; padding: 10px; }
